@@ -79,6 +79,31 @@ plt.legend()
 
 plt.tight_layout()
 plt.savefig("experiments/calibration/results/01_inertia.png", dpi=300)
-plt.show()
+
+# Testar valores diferentes de ganho
+a = 0.98
+b_values = [0.006, 0.008, 0.010, 0.012, 0.014]
+
+plt.figure()
+
+# Comparação dos coeficientes de inércia
+for b in b_values:
+    humidity_history = simulate_humidity(h, h_ext, u, d, a, b, duration)
+
+    print(f"b = {b:.4f}")
+    print(f"Umidade inicial: {humidity_history[0]:.2f}%")
+    print(f"Umidade final: {humidity_history[-1]:.2f}%\n")
+
+    plt.plot(range(duration + 1), humidity_history, label=f"b = {b:.3f}")
+
+plt.axhline(y=sp, color="black", linestyle="--", label="Equilíbrio desejado")
+plt.xlabel("Tempo (min)")
+plt.ylabel("Umidade relativa interna (%)")
+plt.title("Comparação dos ganhos do desumidificador")
+plt.grid(True)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("experiments/calibration/results/02_gain.png", dpi=300)
 
 plt.show()

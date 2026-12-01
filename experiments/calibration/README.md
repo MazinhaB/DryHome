@@ -68,3 +68,68 @@ O ganho do desumidificador foi recalculado para cada coeficiente de inércia, ga
 Foi selecionado o coeficiente de inércia **a = 0,98**, por apresentar um comportamento gradual e um tempo de resposta intermediário entre os valores avaliados.
 
 A escolha representa uma hipótese de modelagem adequada aos objetivos da simulação, sem validação experimental em um ambiente físico.
+
+## 2. Definição do ganho do desumidificador (b)
+
+Após a definição do coeficiente de inércia, foram realizadas simulações em malha aberta para avaliar diferentes ganhos do desumidificador, mantendo constantes as demais condições de operação.
+
+### Condições do experimento
+
+| Parâmetro | Valor |
+|---|---:|
+| Coeficiente de inércia | 0,98 |
+| Umidade interna inicial | 70% |
+| Umidade externa | 70% |
+| Equilíbrio desejado | 50% |
+| Atuação do desumidificador | 50% |
+| Perturbação constante | 0,1 p.p./amostra |
+| Duração da simulação | 480 min |
+
+### Resultados
+
+<table>
+    <tr>
+        <td>
+            <img src="results/02_gain.png" width="600" alt="Comparação dos ganhos do desumidificador">
+        </td>
+        <td>
+            <table>
+                <tr>
+                    <th>b</th>
+                    <th>Umidade final</th>
+                </tr>
+                <tr>
+                    <td>0,006</td>
+                    <td>60,00%</td>
+                    <td>Acima do valor desejado</td>
+                </tr>
+                <tr>
+                    <td>0,008</td>
+                    <td>55,00%</td>
+                    <td>Acima do valor desejado</td>
+                </tr>
+                <tr>
+                    <td><b>0,010</b></td>
+                    <td><b>50,00%</b></td>
+                    <td>Equilíbrio</td>
+                </tr>
+                <tr>
+                    <td>0,012</td>
+                    <td>45,00%</td>
+                    <td>Abaixo do valor desejado</td>
+                </tr>
+                <tr>
+                    <td>0,014</td>
+                    <td>40,00%</td>
+                    <td>Abaixo do valor desejado</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+### Conclusão
+
+Foi selecionado o ganho **b = 0,01**, pois permite atingir o ponto de equilíbrio de 50% de umidade relativa com o desumidificador operando a 50% de sua capacidade, nas condições de referência.
+
+Essa escolha proporciona margem para aumentar ou reduzir a atuação do desumidificador diante de perturbações ambientais. A autoridade de controle será verificada nos diferentes pontos de operação.
