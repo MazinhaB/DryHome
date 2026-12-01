@@ -134,3 +134,70 @@ Após a definição do coeficiente de inércia, foram realizadas simulações em
 Foi selecionado o ganho **b = 0,01**, pois permite atingir o ponto de equilíbrio de 50% de umidade relativa com o desumidificador operando a 50% de sua capacidade, nas condições de referência.
 
 Essa escolha proporciona margem para aumentar ou reduzir a atuação do desumidificador diante de perturbações ambientais. A autoridade de controle será verificada nos diferentes pontos de operação.
+
+## 3. Verificação da autoridade de controle
+
+Após a definição dos coeficientes de inércia e ganho, foram realizadas simulações em malha aberta para verificar a capacidade do desumidificador de atingir os três setpoints experimentais e determinar os limites de atuação da planta.
+
+### Condições do experimento
+
+| Parâmetro | Valor |
+|---|---:|
+| Coeficiente de inércia | 0,98 |
+| Ganho do desumidificador | 0,01 |
+| Umidade interna inicial | 70% |
+| Umidade externa | 70% |
+| Perturbação constante | 0,1 p.p./amostra |
+| Setpoints experimentais | 40%, 50% e 55% |
+| Duração da simulação | 480 min |
+
+### Resultados
+
+<table>
+    <tr>
+        <td>
+            <img src="results/03_authority.png" width="600" alt="Verificação da autoridade de controle">
+        </td>
+        <td>
+            <table>
+                <tr>
+                    <th>Atuação</th>
+                    <th>Umidade final</th>
+                    <th>Condição</th>
+                </tr>
+                <tr>
+                    <td>0%</td>
+                    <td>75,00%</td>
+                    <td>Limite superior</td>
+                </tr>
+                <tr>
+                    <td>40%</td>
+                    <td>55,00%</td>
+                    <td>SP3</td>
+                </tr>
+                <tr>
+                    <td>50%</td>
+                    <td>50,00%</td>
+                    <td>SP2</td>
+                </tr>
+                <tr>
+                    <td>70%</td>
+                    <td>40,00%</td>
+                    <td>SP1</td>
+                </tr>
+                <tr>
+                    <td>100%</td>
+                    <td>25,00%</td>
+                    <td>Limite inferior</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+### Conclusão
+
+- Nas condições de referência, a planta apresentou uma faixa de operação entre 25% e 75% de umidade relativa interna.
+- Os três setpoints experimentais foram alcançados sem saturação do atuador, confirmando a autoridade de controle do desumidificador nas condições avaliadas.
+- O ponto de operação intermediário exige 50% de atuação, proporcionando margem para compensar perturbações.
+- Os resultados confirmam a adequação inicial dos parâmetros **a = 0,98** e **b = 0,01** para a planta simulada.

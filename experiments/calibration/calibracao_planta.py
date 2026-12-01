@@ -20,6 +20,12 @@ def calculate_gain(a, h_ext, sp, d, u):
     '''
     return ((h_ext - sp) * (1 - a) + d) / u
 
+def calculate_control_signal(a, b, h_ext, sp, d):
+    '''
+    Calcula a atuação do desumidificador necessário para atingir o setpoint de umidade desejado em regime permanente.
+    '''
+    return ((h_ext - sp) * (1 - a) + d) / b
+
 def simulate_humidity(h, h_ext, u, d, a, b, duration):
     humidity_history = [h]
 
@@ -105,5 +111,43 @@ plt.legend()
 
 plt.tight_layout()
 plt.savefig("experiments/calibration/results/02_gain.png", dpi=300)
+
+# Verificação da autoridade de controle
+a = 0.98
+b = 0.01
+
+sp_values = [40.0, 50.0, 55.0]
+
+plt.figure()
+
+for sp in sp_values:
+    u_required = calculate_control_signal(a, b, h_ext, sp, d)
+
+    humidity_history = simulate_humidity(h, h_ext, u_required, d, a, b, duration)
+
+    print(f"Setpoint: {sp:.2f}%")
+    print(f"Atuação necessária: {u_required:.2f}%")
+    print(f"Umidade final: {humidity_history[-1]:.2f}%")
+    print(f"Setpoint alcançável: {0 <= u_required <= 100}\n")
+
+    plt.plot(range(duration + 1), humidity_history, label=f"SP = {sp:.0f}% | u = {u_required:.0f}%")
+
+# Verificação dos limites de atuação
+for u_limit in [0, 100]:
+    humidity_history = simulate_humidity(h, h_ext, u_limit, d, a, b, duration)
+
+    print(f"Atuação limite: {u_limit}%")
+    print(f"Umidade final: {humidity_history[-1]:.2f}%\n")
+
+    plt.plot(range(duration + 1), humidity_history, linestyle="--", label=f"Limite: u = {u_limit}%")
+
+plt.xlabel("Tempo (min)")
+plt.ylabel("Umidade relativa interna (%)")
+plt.title("Verificação da autoridade de controle")
+plt.grid(True)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("experiments/calibration/results/03_authority.png", dpi=300)
 
 plt.show()
