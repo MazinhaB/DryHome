@@ -86,7 +86,7 @@ b_values = [0.006, 0.008, 0.010, 0.012, 0.014]
 
 plt.figure()
 
-# Comparação dos coeficientes de inércia
+# Comparação dos ganhos do desumidificador
 for b in b_values:
     humidity_history = simulate_humidity(h, h_ext, u, d, a, b, duration)
 

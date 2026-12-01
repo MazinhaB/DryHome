@@ -97,6 +97,7 @@ Após a definição do coeficiente de inércia, foram realizadas simulações em
                 <tr>
                     <th>b</th>
                     <th>Umidade final</th>
+                    <th>Análise</th>
                 </tr>
                 <tr>
                     <td>0,006</td>
