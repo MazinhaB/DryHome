@@ -46,6 +46,12 @@ def calculate_response_time(humidity_history, sp):
 
     return None
 
+def calculate_disturbance(k, d_initial, drying_time):
+    '''
+    Calcula a perturbação causada pela evaporação da água nas roupas, considerando sua redução linear ao longo do tempo.
+    '''
+    return d_initial * max(0, 1 - k / drying_time)
+
 # Parâmetros iniciais da simulação
 # a = 0.98
 # b = 0.01
@@ -149,5 +155,136 @@ plt.legend()
 
 plt.tight_layout()
 plt.savefig("experiments/calibration/results/03_authority.png", dpi=300)
+
+# Influência da umidade externa
+a = 0.98
+b = 0.01
+u = 50.0
+d = 0.1
+
+h_ext_values = [40.0, 60.0, 70.0, 80.0, 90.0]
+
+plt.figure()
+
+for h_ext_test in h_ext_values:
+    humidity_history = simulate_humidity(h, h_ext_test, u, d, a, b, duration)
+
+    print(f"Umidade externa: {h_ext_test:.2f}%")
+    print(f"Umidade inicial: {humidity_history[0]:.2f}%")
+    print(f"Umidade final: {humidity_history[-1]:.2f}%\n")
+
+    plt.plot(range(duration + 1), humidity_history, label=f"UR externa = {h_ext_test:.0f}%")
+
+plt.axhline(y=50, color="black", linestyle="--", label="Equilíbrio desejado")
+plt.xlabel("Tempo (min)")
+plt.ylabel("Umidade relativa interna (%)")
+plt.title("Influência da umidade externa")
+plt.grid(True)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("experiments/calibration/results/04_external_humidity.png", dpi=300)
+
+# Influência da evaporação das roupas
+a = 0.98
+b = 0.01
+u = 50.0
+h_ext = 70.0
+
+d_values = [0.0, 0.1, 0.2, 0.3, 0.4]
+
+plt.figure()
+
+for d_test in d_values:
+    humidity_history = simulate_humidity(h, h_ext, u, d_test, a, b, duration)
+
+    print(f"Perturbação: {d_test:.2f} p.p./amostra")
+    print(f"Umidade inicial: {humidity_history[0]:.2f}%")
+    print(f"Umidade final: {humidity_history[-1]:.2f}%\n")
+
+    plt.plot(range(duration + 1), humidity_history, label=f"d = {d_test:.1f}")
+
+plt.axhline(y=50, color="black", linestyle="--", label="Equilíbrio desejado")
+plt.xlabel("Tempo (min)")
+plt.ylabel("Umidade relativa interna (%)")
+plt.title("Influência da evaporação das roupas")
+plt.grid(True)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("experiments/calibration/results/05_evaporation.png", dpi=300)
+
+# Perturbação variável durante a secagem
+a = 0.98
+b = 0.01
+u = 50.0
+h_ext = 70.0
+
+d_initial = 0.2
+drying_time = 480
+simulation_time = 600
+
+h_current = h
+
+humidity_history = [h_current]
+disturbance_history = []
+
+for k in range(simulation_time):
+    d_current = calculate_disturbance(k, d_initial, drying_time)
+
+    disturbance_history.append(d_current)
+
+    h_current = update_humidity(h_current, h_ext, u, d_current, a, b)
+
+    humidity_history.append(h_current)
+
+print(f"Umidade inicial: {humidity_history[0]:.2f}%")
+print(f"Umidade após 8h: {humidity_history[480]:.2f}%")
+print(f"Umidade após 10h: {humidity_history[-1]:.2f}%")
+
+plt.figure(figsize=(8, 8))
+
+plt.subplot(2, 1, 1)
+plt.plot(range(simulation_time), disturbance_history)
+plt.ylabel("Perturbação (p.p./amostra)")
+plt.title("Redução da evaporação durante a secagem")
+plt.grid(True)
+
+plt.subplot(2, 1, 2)
+plt.plot(range(simulation_time + 1), humidity_history)
+plt.axhline(y=50, color="black", linestyle="--",
+            label="Setpoint desejado")
+plt.xlabel("Tempo (min)")
+plt.ylabel("Umidade relativa interna (%)")
+plt.title("Resposta da planta à perturbação variável")
+plt.grid(True)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("experiments/calibration/results/06_variable_disturbance.png", dpi=300)
+
+# Autoridade de controle diante das perturbações
+a = 0.98
+b = 0.01
+
+scenarios = [
+    ("Referência", 70.0, 0.1),
+    ("Dia úmido", 80.0, 0.2),
+    ("Dia muito úmido", 90.0, 0.2),
+    ("Perturbação intensa", 90.0, 0.4),
+    ("Dia seco, sem evaporação", 40.0, 0.0)
+]
+
+for name, h_ext_test, d_test in scenarios:
+    print(f"\nCenário: {name}")
+    print(f"Umidade externa: {h_ext_test:.0f}%")
+    print(f"Perturbação: {d_test:.1f}")
+
+    for sp in sp_values:
+        u_required = calculate_control_signal(a, b, h_ext_test, sp, d_test)
+
+        u_required = round(u_required, 2)
+
+        print(f"SP = {sp:.0f}% | u = {u_required:.2f}%")
 
 plt.show()
