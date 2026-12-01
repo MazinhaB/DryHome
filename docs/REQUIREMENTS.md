@@ -18,7 +18,7 @@ O projeto será simulado no Wokwi, utilizando ESP32 e C/C++, com comunicação M
 | ID | Requisito |
 | --- | --- |
 | RF01 | Monitorar a umidade relativa simulada do ambiente interno. |
-| RF02 | Monitorar a umidade relativa externa simulada, utilizada como perturbação e informação meteorológica. |
+| RF02 | Monitorar a umidade relativa externa por meio de um sensor DHT22 simulado. |
 | RF03 | Detectar a ocorrência de chuva por meio de um sensor de chuva, representado por um interruptor na simulação. |
 | RF04 | Identificar condições meteorológicas favoráveis e desfavoráveis à secagem natural. |
 | RF05 | Identificar condições de umidade interna elevada conforme um limite de alerta configurado no firmware. |
@@ -52,7 +52,7 @@ O projeto será simulado no Wokwi, utilizando ESP32 e C/C++, com comunicação M
 
 | ID | Requisito |
 | --- | --- |
-| RF21 | Permitir a simulação de perturbações ambientais por meio de um potenciômetro. |
+| RF21 | Permitir o ajuste da amplitude da perturbação causada pela evaporação das roupas, na faixa de 0 a 0,4 p.p./amostra, por meio de um potenciômetro. |
 | RF22 | Permitir a simulação de chuva por meio de um interruptor. |
 | RF23 | Representar a movimentação do varal e da janela por meio de dois servomotores. |
 | RF24 | Representar a intensidade de atuação da ventoinha e do desumidificador por meio de LEDs controlados por PWM, com indicação dos níveis de atuação. |
@@ -185,7 +185,8 @@ O usuário poderá prolongar a ventilação pelo modo manual. Na secagem externa
 | Habilitar/desabilitar desumidificador (manual) | — | Sim |
 | Ligar/desligar ventoinha (manual) | — | Sim |
 | Simular chuva | Sim | — |
-| Simular umidade externa/perturbação | Sim | — |
+| Simular umidade externa (DHT22) | Sim | — |
+| Ajustar perturbação de evaporação (potenciômetro) | Sim | — |
 | Monitorar atuadores | Sim (LEDs) | Sim |
 | Visualizar gráficos temporais | — | Sim |
 | Receber notificações | — | Opcional |
@@ -206,6 +207,7 @@ $$
 | Umidade externa de referência | 70% |
 | Perturbação constante de referência | 0,1 p.p./amostra |
 | Perturbação inicial da secagem | 0,2 p.p./amostra |
+| Faixa de ajuste da amplitude da perturbação | 0–0,4 p.p./amostra |
 | Duração de referência da evaporação simulada | 480 min |
 | Intervalo de amostragem simulado | 1 min |
 | Intervalo inicial de execução no Wokwi | 1 s |
@@ -218,9 +220,10 @@ $$
 d[k] = d_0 \max\left(0,1-\frac{k}{N}\right)
 $$
 
-em que $d_0=0{,}2$ p.p./amostra, $N=480$ amostras e, nesta expressão, $k$ representa o número acumulado de minutos simulados de secagem interna desde o início do ciclo. O termo de evaporação será nulo enquanto o varal estiver externo ou em movimentação, ou quando não houver ciclo ativo. Essa aproximação não modela a velocidade real de secagem externa nem o efeito da ventoinha sobre a evaporação.
+em que $d_0$ representa a amplitude da perturbação, ajustável entre 0 e 0,4 p.p./amostra por meio do potenciômetro, tendo
+0,2 p.p./amostra como valor de referência. $N=480$ corresponde ao número de amostras, e $k$ representa o número acumulado de minutos simulados de secagem interna desde o início do ciclo.
 
-Nas condições de referência, os setpoints de 40%, 50% e 55% exigem, respectivamente, 70%, 50% e 40% de atuação em regime permanente. A faixa de equilíbrio alcançável é de 25% a 75% de umidade relativa interna nessas condições.
+O termo de evaporação será nulo enquanto o varal estiver externo ou em movimentação, ou quando não houver ciclo ativo. Essa aproximação não modela a velocidade real de secagem externa nem o efeito da ventoinha sobre a evaporação. Nas condições de referência, os setpoints de 40%, 50% e 55% exigem, respectivamente, 70%, 50% e 40% de atuação em regime permanente. A faixa de equilíbrio alcançável é de 25% a 75% de umidade relativa interna nessas condições.
 
 Os parâmetros são hipóteses de modelagem selecionadas por simulação numérica, sem validação em ambiente físico. A descrição dos sete experimentos e seus resultados está disponível em [Calibração da Planta](../experiments/calibration/README.md).
 
@@ -228,6 +231,6 @@ Os parâmetros são hipóteses de modelagem selecionadas por simulação numéri
 
 | Prioridade | Funcionalidades |
 | --- | --- |
-| Essencial | Planta de umidade interna, calibração, Fuzzy, ajuste de setpoint, perturbação via potenciômetro, PWM, MQTT, Blynk, gráficos e análise de desempenho. |
+| Essencial | Planta de umidade interna, calibração, Fuzzy, ajuste de setpoint, perturbações via DHT22 e potenciômetro, PWM, MQTT, Blynk, gráficos e análise de desempenho. |
 | Alta | Automação do varal e da janela, proteção contra chuva, ventilação adaptativa e comandos manuais no aplicativo. |
 | Complementar | Open-Meteo, recolhimento preventivo, consumo energético, notificações, comparação Fuzzy/ON/OFF e display OLED. |
