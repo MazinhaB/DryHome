@@ -1,5 +1,6 @@
 #include <ESP32Servo.h>
 #include <DHTesp.h>
+#include "plant.h"
 
 // GPIOs
 const int PIN_POT = 34;
@@ -74,6 +75,19 @@ float h_ext = 70.0;
 bool dht_valid = false;
 unsigned long last_dht_read = 0;
 
+// Variáveis da planta matemática
+float h_internal = 70.0;
+float u = 0.0;
+float d = 0.0;
+
+// Intervalo de atualização da planta (ms)
+const unsigned long PLANT_INTERVAL = 1000;
+unsigned long last_plant_update = 0;
+unsigned long simulated_minutes = 0;
+
+// Modo de coleta de dados experimentais
+const bool CSV_MODE = false;
+
 // Detecta quando os botões são pressionados (com debounce)
 bool buttonPressed(int pin, bool &previous,
                    bool &stable, unsigned long &last_change) {
@@ -109,6 +123,10 @@ void setIntensity(int pin, float intensity) {
 
 void setup() {
   Serial.begin(115200);
+  // Cabeçalho dos dados experimentais
+  if (CSV_MODE) {
+    Serial.println("tempo,ur_interna,ur_externa,setpoint,erro,atuacao,evaporacao");
+  }
 
   // Potenciômetro de evaporação
   pinMode(PIN_POT, INPUT);
@@ -192,12 +210,23 @@ void loop() {
   // Início do ciclo de secagem
   if (start && !cycle_active) {
     cycle_active = true;
-    Serial.println("Ciclo de secagem iniciado!");
+
+    simulated_minutes = 0;
+    last_plant_update = millis();
+
+    // Valores temporários para teste em malha aberta
+    u = 50.0;
+
+    setIntensity(PIN_DEHUMIDIFIER, u);
+
+    if (!CSV_MODE) {
+      Serial.println("Ciclo de secagem iniciado!");
+    } 
   }
 
   // Atualização do Serial Monitor
-  if (rain != RAIN_STATE || abs(h_ext - UR_STATE) >= UR_TOLERANCE || 
-      abs(d_initial - D_STATE) >= D_TOLERANCE || SP_STATE != SP_NOW || first_dht_read) {
+  if (!CSV_MODE && (rain != RAIN_STATE || abs(h_ext - UR_STATE) >= UR_TOLERANCE || 
+      abs(d_initial - D_STATE) >= D_TOLERANCE || SP_STATE != SP_NOW || first_dht_read)) {
     RAIN_STATE = rain;
     UR_STATE = h_ext;
     D_STATE = d_initial;
@@ -224,5 +253,58 @@ void loop() {
     Serial.println("%");
 
     Serial.println("------------------------");
+  }
+      // Atualização periódica da planta matemática
+    if (cycle_active && dht_valid && millis() - last_plant_update >= PLANT_INTERVAL) {
+
+      last_plant_update = millis();
+
+      // Calcula a perturbação de evaporação
+      d = calculateDisturbance(d_initial, simulated_minutes);
+
+      // Atualiza a umidade interna
+      h_internal = updatePlant(h_internal, h_ext, u, d);
+
+      simulated_minutes++;
+
+      // Calcula o erro de umidade
+      float error = h_internal - SP_NOW;
+
+      // Coleta de dados experimentais
+      if (CSV_MODE) {
+        Serial.print(simulated_minutes);
+        Serial.print(",");
+        Serial.print(h_internal, 3);
+        Serial.print(",");
+        Serial.print(h_ext, 3);
+        Serial.print(",");
+        Serial.print(SP_NOW);
+        Serial.print(",");
+        Serial.print(error, 3);
+        Serial.print(",");
+        Serial.print(u, 3);
+        Serial.print(",");
+        Serial.println(d, 4);
+
+      // Visualização textual para depuração
+      } else {
+        Serial.print("Tempo simulado: ");
+        Serial.print(simulated_minutes);
+        Serial.println(" min");
+
+        Serial.print("Umidade interna: ");
+        Serial.print(h_internal, 3);
+        Serial.println("%");
+
+        Serial.print("Intensidade do desumidificador: ");
+        Serial.print(u);
+        Serial.println("%");
+
+        Serial.print("Perturbacao de evaporacao: ");
+        Serial.print(d, 4);
+        Serial.println(" p.p./amostra");
+
+        Serial.println("------------------------");
+    }
   }
 }

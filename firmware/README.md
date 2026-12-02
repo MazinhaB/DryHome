@@ -4,7 +4,7 @@
 
 A implementação embarcada do DryHome utiliza um ESP32 DevKit C V4, programado em C/C++ e simulado na plataforma Wokwi.
 
-O circuito virtual representa os sensores, comandos locais, atuadores e indicadores visuais do sistema. A umidade relativa interna será representada por uma planta matemática implementada no firmware, permitindo avaliar a atuação do controlador Fuzzy em ambiente simulado.
+O circuito virtual representa os sensores, comandos locais, atuadores e indicadores visuais do sistema. A umidade relativa interna é representada por uma planta matemática implementada no firmware, permitindo avaliar a atuação do controlador Fuzzy em ambiente simulado.
 
 ## 2. Circuito virtual
 
@@ -151,7 +151,7 @@ As dependências do projeto estão registradas no arquivo `libraries.txt`.
 ### 7.2. Reprodução do projeto
 
 1. Criar um projeto ESP32 na plataforma [Wokwi](https://wokwi.com/).
-2. Carregar os arquivos `sketch.ino` e `diagram.json`.
+2. Carregar os arquivos `sketch.ino`, `diagram.json`, `plant.h` e `plant.cpp`.
 3. Instalar as bibliotecas indicadas em `libraries.txt`.
 4. Iniciar a simulação.
 
@@ -172,9 +172,86 @@ Os seguintes testes individuais foram realizados:
 - [x] Funcionamento simultâneo dos servomotores e LEDs PWM.
 - [x] Acionamento dos LEDs de status.
 
-A validação inicial confirma o funcionamento individual dos componentes no ambiente simulado. A lógica de automação, a planta matemática, o controlador Fuzzy e a comunicação IoT serão integrados nas etapas posteriores.
+A validação inicial confirma o funcionamento individual dos componentes no ambiente simulado. A planta matemática foi implementada e validada em malha aberta, conforme descrito na seção seguinte.
 
-## 9. Documentação relacionada
+## 9. Implementação e validação da planta matemática
+
+### 9.1. Organização modular
+
+A implementação da planta matemática foi separada do arquivo principal do firmware, utilizando os seguintes arquivos:
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `sketch.ino` | Leitura das entradas, temporização, integração dos módulos e comunicação serial |
+| `plant.h` | Declaração das funções da planta matemática |
+| `plant.cpp` | Implementação da equação da planta e do modelo de evaporação |
+
+### 9.2. Parâmetros da planta
+
+| Parâmetro | Valor |
+| --- | ---: |
+| Coeficiente de inércia (a) | 0,98 |
+| Ganho do desumidificador (b) | 0,01 |
+| Umidade interna inicial | 70% |
+| Intervalo de atualização | 1000 ms |
+| Intervalo de amostragem simulado | 1 min |
+| Duração de referência da evaporação | 480 min |
+| Faixa da amplitude da perturbação | 0–0,4 p.p./amostra |
+
+A atualização da planta utiliza temporização com `millis()`, permitindo a execução periódica do modelo sem interromper continuamente a leitura das entradas.
+
+A função `updatePlant()` calcula a umidade relativa interna da próxima amostra, enquanto a função `calculateDisturbance()` calcula a perturbação de evaporação em função da amplitude selecionada pelo potenciômetro e do tempo simulado de secagem.
+
+### 9.3. Validação em malha aberta
+
+Inicialmente, a planta foi avaliada com umidade externa de 70%, atuação constante do desumidificador de 50% e perturbação constante de 0,1 p.p./amostra.
+
+| Tempo simulado (min) | Umidade esperada (%) | Umidade obtida (%) |
+| ---: | ---: | ---: |
+| 1 | 69,600 | 69,600 |
+| 2 | 69,208 | 69,208 |
+| 3 | 68,824 | 68,824 |
+| 4 | 68,447 | 68,447 |
+
+Os resultados coincidiram com os valores teóricos na precisão apresentada pelo Serial Monitor. Em seguida, foram realizadas alterações independentes na umidade externa e na amplitude da perturbação de evaporação, verificando a resposta da umidade interna.
+
+### 9.4. Validação da perturbação variável
+
+A função de evaporação foi testada diretamente com amplitude de referência de 0,2 p.p./amostra.
+
+| Tempo simulado (min) | Perturbação esperada | Perturbação obtida |
+| ---: | ---: | ---: |
+| 0 | 0,2000 | 0,2000 |
+| 120 | 0,1500 | 0,1500 |
+| 240 | 0,1000 | 0,1000 |
+| 360 | 0,0500 | 0,0500 |
+| 480 | 0,0000 | 0,0000 |
+| 600 | 0,0000 | 0,0000 |
+
+Os resultados confirmaram a redução progressiva da perturbação e sua limitação inferior em zero.
+
+### 9.5. Coleta de dados experimentais
+
+O firmware disponibiliza dois modos de comunicação serial, selecionados pela constante `CSV_MODE`:
+
+- `false`: mensagens descritivas para monitoramento e depuração.
+- `true`: registros em formato CSV para análise experimental.
+
+Os dados coletados incluem:
+
+| Variável | Unidade |
+| --- | --- |
+| Tempo simulado | min |
+| Umidade relativa interna | % |
+| Umidade relativa externa | % |
+| Setpoint | % |
+| Erro de umidade | p.p. |
+| Intensidade do desumidificador | % |
+| Perturbação de evaporação | p.p./amostra |
+
+Os registros em CSV serão utilizados posteriormente para geração de gráficos e análise de desempenho em Python.
+
+## 10. Documentação relacionada
 
 - [Requisitos do sistema](../docs/REQUIREMENTS.md)
 - [Modelagem e calibração da planta](../experiments/calibration/README.md)

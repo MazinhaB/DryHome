@@ -163,7 +163,13 @@
       "left": -288,
       "attrs": { "value": "220" }
     },
-    { "type": "wokwi-dht22", "id": "dht1", "top": -393.3, "left": 340.2, "attrs": {} },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht1",
+      "top": -393.3,
+      "left": 340.2,
+      "attrs": { "humidity": "67" }
+    },
     {
       "type": "wokwi-text",
       "id": "text12",
