@@ -3,6 +3,7 @@
 #include "plant.h"
 #include "fuzzy.h"
 #include "automation.h"
+#include "iot.h"
 
 // GPIOs
 const int PIN_POT = 34;
@@ -192,6 +193,110 @@ void stopDryingCycle(bool completed) {
   }
 }
 
+// Processa comandos recebidos pelo Blynk
+void handleRemoteCommand(const char* name, int value) {
+
+  // Verifica diretamente o detector de chuva
+  bool rain = digitalRead(PIN_RAIN) == HIGH;
+
+  // Ajuste remoto do setpoint
+  if (strcmp(name, "Setpoint") == 0) {
+    SP_NOW = constrain(value, MIN_SP, MAX_SP);
+
+    return;
+  }
+
+  // Os demais comandos são binários
+  if (value != 0 && value != 1) {
+    return;
+  }
+
+  // Seleção do modo de operação
+  if (strcmp(name, "Modo") == 0) {
+    if (value == 0) {
+      operation_mode = OperationMode::AUTOMATIC;
+    } else if (operation_mode != OperationMode::MANUAL) {
+      operation_mode = OperationMode::MANUAL;
+      manual_request_outside = request_outside;
+    }
+  }
+
+  // Comando da posição do varal
+  else if (strcmp(name, "ComandoVaral") == 0) {
+    if (operation_mode == OperationMode::MANUAL) {
+      manual_request_outside = value == 1 && !rain;
+    }
+  }
+
+  // Início ou encerramento do ciclo
+  else if (strcmp(name, "ComandoCiclo") == 0) {
+    if (value == 1) {
+      startDryingCycle();
+    } else {
+      stopDryingCycle(false);
+    }
+  }
+
+  // Controle manual da ventoinha
+  else if (strcmp(name, "VentoinhaManual") == 0) {
+    if (operation_mode == OperationMode::MANUAL) {
+      manual_fan_enabled = value == 1;
+    }
+  }
+
+  // Controle manual do desumidificador
+  else if (strcmp(name, "DesumidificadorManual") == 0) {
+    if (operation_mode == OperationMode::MANUAL) {
+      manual_dehumidifier_enabled = value == 1;
+    }
+  }
+}
+
+// Retorna a posição ou movimentação do varal
+const char* rackStatusName() {
+
+  switch (getRackState()) {
+    case RackState::INSIDE:
+    case RackState::OPENING_WINDOW:
+    case RackState::CLOSING_WINDOW:
+      return "Recolhido";
+
+    case RackState::EXTENDING_RACK:
+      return "Estendendo";
+
+    case RackState::OUTSIDE:
+      return "Estendido";
+
+    case RackState::RETRACTING_RACK:
+      return "Recolhendo";
+
+    default:
+      return "Desconhecido";
+  }
+}
+
+// Retorna a posição ou movimentação da janela
+const char* windowStatusName() {
+  switch (getRackState()) {
+    case RackState::INSIDE:
+      return "Fechada";
+
+    case RackState::OPENING_WINDOW:
+      return "Abrindo";
+
+    case RackState::EXTENDING_RACK:
+    case RackState::OUTSIDE:
+    case RackState::RETRACTING_RACK:
+      return "Aberta";
+
+    case RackState::CLOSING_WINDOW:
+      return "Fechando";
+
+    default:
+      return "Desconhecido";
+  }
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -241,9 +346,15 @@ void setup() {
   // Sensor DHT22
   dht.setup(PIN_DHT, DHTesp::DHT22);
   last_dht_read = millis();
+
+  // Inicializa a comunicação IoT
+  setupIoT(handleRemoteCommand);
 }
 
 void loop() {
+  // Processa conexões e comandos remotos
+  updateIoT();
+
   // Leitura da amplitude da perturbação de evaporação
   int adcValue = analogRead(PIN_POT);
   float d_initial = adcValue * MAX_DISTURBANCE / 255.0;
@@ -286,73 +397,81 @@ void loop() {
 
   // Comandos temporários para validação dos modos
   if (Serial.available() > 0) {
-
     char command = Serial.read();
 
-    switch (command) {
-      case 'a':
-        operation_mode = OperationMode::AUTOMATIC;
-        Serial.println("Modo automatico selecionado");
-        break;
+    if (!handleIoTSerial(command)) {
+      switch (command) {
+        case 'a':
+          operation_mode = OperationMode::AUTOMATIC;
+          Serial.println("Modo automatico selecionado");
+          break;
 
-      case 'm':
-        operation_mode = OperationMode::MANUAL;
+        case 'm':
+          operation_mode = OperationMode::MANUAL;
 
-        // Preserva a posição desejada durante a troca de modo
-        manual_request_outside = request_outside;
+          // Preserva a posição desejada durante a troca de modo
+          manual_request_outside = request_outside;
 
-        Serial.println("Modo manual selecionado");
-        break;
+          Serial.println("Modo manual selecionado");
+          break;
 
-      case 'e':
-        if (operation_mode == OperationMode::MANUAL) {
-          if (!rain) {
-            manual_request_outside = true;
-            Serial.println("Extensao solicitada");
-          } else {
-            Serial.println("Extensao bloqueada: chuva");
+        case 'e':
+          if (operation_mode == OperationMode::MANUAL) {
+            if (!rain) {
+              manual_request_outside = true;
+              Serial.println("Extensao solicitada");
+            } else {
+              Serial.println("Extensao bloqueada: chuva");
+            }
           }
-        }
-        break;
+          break;
 
-      case 'r':
-        if (operation_mode == OperationMode::MANUAL) {
-          manual_request_outside = false;
-          Serial.println("Recolhimento solicitado");
-        }
-        break;
+        case 'r':
+          if (operation_mode == OperationMode::MANUAL) {
+            manual_request_outside = false;
+            Serial.println("Recolhimento solicitado");
+          }
+          break;
 
-      case 's':
-        startDryingCycle();
-        break;
+        case 's':
+          startDryingCycle();
+          break;
 
-      case 'x':
-        stopDryingCycle(false);
-        break;
+        case 'x':
+          stopDryingCycle(false);
+          break;
 
-      case 'f':
-        if (operation_mode == OperationMode::MANUAL) {
-          manual_fan_enabled = !manual_fan_enabled;
+        case 'f':
+          if (operation_mode == OperationMode::MANUAL) {
+            manual_fan_enabled = !manual_fan_enabled;
 
-          Serial.print("Ventoinha manual: ");
-          Serial.println(manual_fan_enabled ? "Ligada" : "Desligada");
-        }
-        break;
+            Serial.print("Ventoinha manual: ");
+            Serial.println(manual_fan_enabled ? "Ligada" : "Desligada");
+          }
+          break;
 
-      case 'd':
-        if (operation_mode == OperationMode::MANUAL) {
-          manual_dehumidifier_enabled = !manual_dehumidifier_enabled;
+        case 'd':
+          if (operation_mode == OperationMode::MANUAL) {
+            manual_dehumidifier_enabled = !manual_dehumidifier_enabled;
 
-          Serial.print("Controle Fuzzy manual: ");
-          Serial.println(manual_dehumidifier_enabled ? "Habilitado" : "Desabilitado");
-        }
-        break;
+            Serial.print("Controle Fuzzy manual: ");
+            Serial.println(manual_dehumidifier_enabled ? "Habilitado" : "Desabilitado");
+          }
+          break;
+      }
     }
   }
 
   // Cancela solicitações manuais de extensão em caso de chuva
   if (rain) {
     manual_request_outside = false;
+  }
+
+  // Limpa os comandos manuais no modo automático
+  if (operation_mode == OperationMode::AUTOMATIC) {
+    manual_request_outside = false;
+    manual_fan_enabled = false;
+    manual_dehumidifier_enabled = false;
   }
 
   // Determina a posição desejada do varal
@@ -551,4 +670,35 @@ void loop() {
 
   // Indicador de umidade elevada
   digitalWrite(PIN_HUMIDITY_ALERT, humidityAlert(h_internal) ? HIGH : LOW);
+
+  // Envia os dados de monitoramento ao Blynk
+  if (dht_valid) {
+    IoTData data;
+
+    data.h_internal = h_internal;
+    data.h_ext = h_ext;
+    data.setpoint = SP_NOW;
+    data.error = h_internal - SP_NOW;
+
+    data.dehumidifier = u;
+    data.fan = fan_intensity;
+    data.rain = rain;
+
+    data.rack_state = rackStatusName();
+    data.window_state = windowStatusName();
+
+    data.mode = operation_mode == OperationMode::AUTOMATIC ? 0 : 1;
+
+    data.cycle_active = cycle_active;
+    data.indoor_minutes = indoor_minutes;
+
+    data.humidity_alert = humidityAlert(h_internal);
+    data.cycle_complete = cycle_complete;
+
+    data.rack_request = manual_request_outside;
+    data.manual_fan = manual_fan_enabled;
+    data.manual_dehumidifier = manual_dehumidifier_enabled;
+
+    publishIoT(data);
+  }
 }

@@ -3,3 +3,4 @@
 
 ESP32Servo
 DHT sensor library for ESPx
+PubSubClient
