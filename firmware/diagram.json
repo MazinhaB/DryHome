@@ -168,7 +168,7 @@
       "id": "dht1",
       "top": -393.3,
       "left": 340.2,
-      "attrs": { "humidity": "67" }
+      "attrs": { "humidity": "65" }
     },
     {
       "type": "wokwi-text",
@@ -176,6 +176,34 @@
       "top": -345.6,
       "left": 403.2,
       "attrs": { "text": "Umidade externa" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "text13",
+      "top": -144,
+      "left": 624,
+      "attrs": { "text": "Estendido" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "text14",
+      "top": -240,
+      "left": 441.6,
+      "attrs": { "text": "Recolhido" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "text15",
+      "top": 19.2,
+      "left": 652.8,
+      "attrs": { "text": "Aberta" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "text16",
+      "top": -48,
+      "left": 432,
+      "attrs": { "text": "Fechada" }
     }
   ],
   "connections": [
@@ -206,15 +234,11 @@
     [ "pot1:VCC", "bb1:tp.21", "red", [ "v0" ] ],
     [ "pot1:GND", "bb1:tn.20", "black", [ "v0" ] ],
     [ "bb1:12t.a", "esp:27", "blue", [ "v-9.6" ] ],
-    [ "r2:1", "bb1:16t.c", "", [ "$bb" ] ],
-    [ "r2:2", "bb1:22t.c", "", [ "$bb" ] ],
     [ "bb1:22t.a", "esp:14", "yellow", [ "v0" ] ],
     [ "led1:A", "bb1:6t.a", "cyan", [ "v0" ] ],
     [ "led1:C", "bb1:tn.6", "black", [ "v0" ] ],
     [ "led2:A", "bb1:16t.a", "yellow", [ "v0" ] ],
     [ "led2:C", "bb1:tn.14", "black", [ "v0" ] ],
-    [ "r1:1", "bb1:6t.c", "", [ "$bb" ] ],
-    [ "r1:2", "bb1:12t.c", "", [ "$bb" ] ],
     [ "led4:A", "r3:1", "limegreen", [ "v0" ] ],
     [ "led3:A", "r4:1", "red", [ "v0" ] ],
     [ "led4:C", "bb1:tn.2", "black", [ "h18.8", "v-57.6", "h190.4" ] ],
@@ -223,7 +247,11 @@
     [ "r4:2", "esp:13", "red", [ "v-57.6", "h411.6", "v-67.2" ] ],
     [ "dht1:VCC", "esp:3V3", "red", [ "v28.8", "h-115.2" ] ],
     [ "dht1:SDA", "esp:23", "green", [ "v0" ] ],
-    [ "dht1:GND", "esp:GND.2", "black", [ "v67.2", "h-48" ] ]
+    [ "dht1:GND", "esp:GND.2", "black", [ "v67.2", "h-48" ] ],
+    [ "r1:1", "bb1:6t.c", "", [ "$bb" ] ],
+    [ "r1:2", "bb1:12t.c", "", [ "$bb" ] ],
+    [ "r2:1", "bb1:16t.c", "", [ "$bb" ] ],
+    [ "r2:2", "bb1:22t.c", "", [ "$bb" ] ]
   ],
   "dependencies": {}
 }

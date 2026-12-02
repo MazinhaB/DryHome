@@ -1,6 +1,8 @@
 #include <ESP32Servo.h>
 #include <DHTesp.h>
 #include "plant.h"
+#include "fuzzy.h"
+#include "automation.h"
 
 // GPIOs
 const int PIN_POT = 34;
@@ -59,6 +61,26 @@ unsigned long last_change_sp_down = 0;
 // Estado do ciclo de secagem
 bool cycle_active = false;
 
+// Gerenciamento do ciclo de secagem
+bool cycle_complete = false;
+
+unsigned long indoor_minutes = 0;
+
+// Intensidade atual da ventoinha
+float fan_intensity = 0.0f;
+
+// Comandos manuais dos atuadores
+bool manual_fan_enabled = false;
+bool manual_dehumidifier_enabled = false;
+
+// Variáveis da automação
+bool request_outside = false;
+RackState previous_rack_state = RackState::INSIDE;
+// Modo de operação
+OperationMode operation_mode = OperationMode::AUTOMATIC;
+// Solicitação manual da posição do varal
+bool manual_request_outside = false;
+
 // Servomotores
 Servo servo_rack;
 Servo servo_window;
@@ -80,6 +102,11 @@ float h_internal = 70.0;
 float u = 0.0;
 float d = 0.0;
 
+// Variáveis do controlador Fuzzy
+float previous_error = 0.0;
+float delta_error = 0.0;
+bool first_control_update = true;
+
 // Intervalo de atualização da planta (ms)
 const unsigned long PLANT_INTERVAL = 1000;
 unsigned long last_plant_update = 0;
@@ -89,9 +116,7 @@ unsigned long simulated_minutes = 0;
 const bool CSV_MODE = false;
 
 // Detecta quando os botões são pressionados (com debounce)
-bool buttonPressed(int pin, bool &previous,
-                   bool &stable, unsigned long &last_change) {
-
+bool buttonPressed(int pin, bool &previous, bool &stable, unsigned long &last_change) {
   bool current = digitalRead(pin) == LOW;
 
   if (current != previous) {
@@ -121,8 +146,55 @@ void setIntensity(int pin, float intensity) {
   analogWrite(pin, pwm);
 }
 
+// Inicia um novo ciclo de secagem
+void startDryingCycle() {
+
+  if (cycle_active) {
+    return;
+  }
+
+  cycle_active = true;
+  cycle_complete = false;
+
+  indoor_minutes = 0;
+
+  digitalWrite(PIN_CYCLE_COMPLETE, LOW);
+
+  if (!CSV_MODE) {
+    Serial.println("Ciclo de secagem iniciado!");
+  }
+}
+
+
+// Encerra o ciclo de secagem
+void stopDryingCycle(bool completed) {
+
+  if (!cycle_active) {
+    return;
+  }
+
+  cycle_active = false;
+  cycle_complete = completed;
+
+  manual_fan_enabled = false;
+  fan_intensity = 0.0f;
+
+  setIntensity(PIN_FAN, 0);
+
+  digitalWrite(PIN_CYCLE_COMPLETE, completed ? HIGH : LOW);
+
+  if (!CSV_MODE) {
+    if (completed) {
+      Serial.println("Ciclo de secagem assistida concluido. Verifique suas roupas.");
+    } else {
+      Serial.println("Ciclo de secagem encerrado manualmente.");
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+
   // Cabeçalho dos dados experimentais
   if (CSV_MODE) {
     Serial.println("tempo,ur_interna,ur_externa,setpoint,erro,atuacao,evaporacao");
@@ -207,26 +279,126 @@ void loop() {
     SP_NOW--;
   }
 
-  // Início do ciclo de secagem
-  if (start && !cycle_active) {
-    cycle_active = true;
-
-    simulated_minutes = 0;
-    last_plant_update = millis();
-
-    // Valores temporários para teste em malha aberta
-    u = 50.0;
-
-    setIntensity(PIN_DEHUMIDIFIER, u);
-
-    if (!CSV_MODE) {
-      Serial.println("Ciclo de secagem iniciado!");
-    } 
+  // Início do ciclo pelo botão
+  if (start) {
+    startDryingCycle();
   }
 
+  // Comandos temporários para validação dos modos
+  if (Serial.available() > 0) {
+
+    char command = Serial.read();
+
+    switch (command) {
+      case 'a':
+        operation_mode = OperationMode::AUTOMATIC;
+        Serial.println("Modo automatico selecionado");
+        break;
+
+      case 'm':
+        operation_mode = OperationMode::MANUAL;
+
+        // Preserva a posição desejada durante a troca de modo
+        manual_request_outside = request_outside;
+
+        Serial.println("Modo manual selecionado");
+        break;
+
+      case 'e':
+        if (operation_mode == OperationMode::MANUAL) {
+          if (!rain) {
+            manual_request_outside = true;
+            Serial.println("Extensao solicitada");
+          } else {
+            Serial.println("Extensao bloqueada: chuva");
+          }
+        }
+        break;
+
+      case 'r':
+        if (operation_mode == OperationMode::MANUAL) {
+          manual_request_outside = false;
+          Serial.println("Recolhimento solicitado");
+        }
+        break;
+
+      case 's':
+        startDryingCycle();
+        break;
+
+      case 'x':
+        stopDryingCycle(false);
+        break;
+
+      case 'f':
+        if (operation_mode == OperationMode::MANUAL) {
+          manual_fan_enabled = !manual_fan_enabled;
+
+          Serial.print("Ventoinha manual: ");
+          Serial.println(manual_fan_enabled ? "Ligada" : "Desligada");
+        }
+        break;
+
+      case 'd':
+        if (operation_mode == OperationMode::MANUAL) {
+          manual_dehumidifier_enabled = !manual_dehumidifier_enabled;
+
+          Serial.print("Controle Fuzzy manual: ");
+          Serial.println(manual_dehumidifier_enabled ? "Habilitado" : "Desabilitado");
+        }
+        break;
+    }
+  }
+
+  // Cancela solicitações manuais de extensão em caso de chuva
+  if (rain) {
+    manual_request_outside = false;
+  }
+
+  // Determina a posição desejada do varal
+  request_outside = determineRackRequest(operation_mode, cycle_active, rain, dht_valid, h_ext, request_outside, manual_request_outside);
+
+  // Atualiza a movimentação do varal e da janela
+  updateRackWindow(servo_rack, servo_window, request_outside, millis());
+
+  // Monitora alterações no estado da automação
+  RackState rack_state = getRackState();
+
+  // Verifica se o varal está completamente recolhido
+  bool rack_inside = getRackState() == RackState::INSIDE;
+
+  // Verifica a habilitação do controle Fuzzy
+  bool fuzzy_enabled;
+
+  if (operation_mode == OperationMode::AUTOMATIC) {
+    fuzzy_enabled = rack_inside;
+  } else {
+    fuzzy_enabled = manual_dehumidifier_enabled;
+  }
+
+  // Desabilitação do controlador Fuzzy
+  if (!fuzzy_enabled) {
+    if (u != 0.0f) {
+      u = 0.0f;
+      setIntensity(PIN_DEHUMIDIFIER, u);
+    }
+    previous_error = 0.0f;
+    delta_error = 0.0f;
+    first_control_update = true;
+  }
+
+  if (rack_state != previous_rack_state) {
+    previous_rack_state = rack_state;
+
+    if (!CSV_MODE) {
+      Serial.print("Status da automacao: ");
+      Serial.println(getRackStateName());
+      Serial.println("------------------------");
+    }
+  }
   // Atualização do Serial Monitor
-  if (!CSV_MODE && (rain != RAIN_STATE || abs(h_ext - UR_STATE) >= UR_TOLERANCE || 
-      abs(d_initial - D_STATE) >= D_TOLERANCE || SP_STATE != SP_NOW || first_dht_read)) {
+  if (!CSV_MODE && (rain != RAIN_STATE || abs(h_ext - UR_STATE) >= UR_TOLERANCE || abs(d_initial - D_STATE) >= D_TOLERANCE ||
+      SP_STATE != SP_NOW || first_dht_read)) {
     RAIN_STATE = rain;
     UR_STATE = h_ext;
     D_STATE = d_initial;
@@ -254,57 +426,129 @@ void loop() {
 
     Serial.println("------------------------");
   }
-      // Atualização periódica da planta matemática
-    if (cycle_active && dht_valid && millis() - last_plant_update >= PLANT_INTERVAL) {
 
-      last_plant_update = millis();
+  // Atualização periódica da planta matemática
+  if (dht_valid && millis() - last_plant_update >= PLANT_INTERVAL) {
+    last_plant_update = millis();
 
-      // Calcula a perturbação de evaporação
-      d = calculateDisturbance(d_initial, simulated_minutes);
+    // Erro de umidade antes da atualização da planta
+    float control_error = h_internal - SP_NOW;
 
-      // Atualiza a umidade interna
-      h_internal = updatePlant(h_internal, h_ext, u, d);
-
-      simulated_minutes++;
-
-      // Calcula o erro de umidade
-      float error = h_internal - SP_NOW;
-
-      // Coleta de dados experimentais
-      if (CSV_MODE) {
-        Serial.print(simulated_minutes);
-        Serial.print(",");
-        Serial.print(h_internal, 3);
-        Serial.print(",");
-        Serial.print(h_ext, 3);
-        Serial.print(",");
-        Serial.print(SP_NOW);
-        Serial.print(",");
-        Serial.print(error, 3);
-        Serial.print(",");
-        Serial.print(u, 3);
-        Serial.print(",");
-        Serial.println(d, 4);
-
-      // Visualização textual para depuração
+    // Controle Fuzzy
+    if (fuzzy_enabled) {
+      if (first_control_update) {
+        delta_error = 0.0f;
+        first_control_update = false;
       } else {
-        Serial.print("Tempo simulado: ");
-        Serial.print(simulated_minutes);
-        Serial.println(" min");
+        delta_error = control_error - previous_error;
+      }
 
-        Serial.print("Umidade interna: ");
-        Serial.print(h_internal, 3);
-        Serial.println("%");
+      u = calculateFuzzyControl(control_error, delta_error, u);
 
-        Serial.print("Intensidade do desumidificador: ");
-        Serial.print(u);
-        Serial.println("%");
+      setIntensity(PIN_DEHUMIDIFIER, u);
 
-        Serial.print("Perturbacao de evaporacao: ");
-        Serial.print(d, 4);
-        Serial.println(" p.p./amostra");
+      previous_error = control_error;
+    }
 
-        Serial.println("------------------------");
+    // Perturbação causada pela evaporação das roupas
+    if (cycle_active && rack_inside) {
+      d = calculateDisturbance(d_initial, indoor_minutes);
+      indoor_minutes++;
+    } else {
+      d = 0.0f;
+    }
+
+    // Atualização da planta
+    h_internal = updatePlant(h_internal, h_ext, u, d);
+
+    simulated_minutes++;
+
+    // Erro após a atualização da planta
+    float error = h_internal - SP_NOW;
+
+    // Verifica a conclusão automática da assistência
+    if (operation_mode == OperationMode::AUTOMATIC &&
+        dryingAssistanceComplete(cycle_active, rack_inside, indoor_minutes, h_internal, SP_NOW)) {
+      stopDryingCycle(true);
+    }
+
+    // Coleta de dados experimentais
+    if (CSV_MODE) {
+      Serial.print(simulated_minutes);
+      Serial.print(",");
+      Serial.print(h_internal, 3);
+      Serial.print(",");
+      Serial.print(h_ext, 3);
+      Serial.print(",");
+      Serial.print(SP_NOW);
+      Serial.print(",");
+      Serial.print(error, 3);
+      Serial.print(",");
+      Serial.print(u, 3);
+      Serial.print(",");
+      Serial.println(d, 4);
+    } else {
+      Serial.print("Tempo simulado: ");
+      Serial.print(simulated_minutes);
+      Serial.println(" min");
+
+      Serial.print("Tempo de secagem interna: ");
+      Serial.print(indoor_minutes);
+      Serial.println(" min");
+
+      Serial.print("Modo: ");
+      Serial.println(getOperationModeName(operation_mode));
+
+      Serial.print("Ciclo ativo: ");
+      Serial.println(cycle_active ? "Sim" : "Nao");
+
+      Serial.print("Umidade interna: ");
+      Serial.print(h_internal, 3);
+      Serial.println("%");
+
+      Serial.print("Erro atual: ");
+      Serial.print(error, 3);
+      Serial.println(" p.p.");
+
+      Serial.print("Controle Fuzzy: ");
+      Serial.println(fuzzy_enabled ? "Habilitado" : "Desabilitado");
+
+      Serial.print("Intensidade do desumidificador: ");
+      Serial.print(u, 2);
+      Serial.println("%");
+
+      Serial.print("Perturbacao de evaporacao: ");
+      Serial.print(d, 4);
+      Serial.println(" p.p./amostra");
+
+      Serial.println("------------------------");
     }
   }
+
+  // Determina a intensidade desejada da ventoinha
+  float desired_fan = 0.0f;
+
+  if (rack_inside) {
+    if (operation_mode == OperationMode::AUTOMATIC) {
+      desired_fan = automaticFanIntensity(cycle_active, rack_inside, indoor_minutes, h_internal, SP_NOW);
+    } else {
+      desired_fan = manual_fan_enabled ? 100.0f : 0.0f;
+    }
+  }
+
+  // Atualiza a ventoinha somente quando necessário
+  if (desired_fan != fan_intensity) {
+    fan_intensity = desired_fan;
+
+    setIntensity(PIN_FAN, fan_intensity);
+
+    if (!CSV_MODE) {
+      Serial.print("Intensidade da ventoinha: ");
+      Serial.print(fan_intensity, 1);
+      Serial.println("%");
+    }
+  }
+
+  // Indicador de umidade elevada
+  digitalWrite(PIN_HUMIDITY_ALERT, humidityAlert(h_internal) ? HIGH : LOW);
 }
