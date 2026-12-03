@@ -191,6 +191,11 @@ Os comandos de posicionamento e dos atuadores manuais só são aceitos no modo m
 
 Foram configurados painéis web e mobile no Blynk para monitoramento e controle do DryHome. O painel web apresenta quatro gráficos temporais: umidade interna, setpoint, erro e atuação Fuzzy. Os históricos do plano gratuito utilizam médias de 1 minuto; o horário do Blynk corresponde ao recebimento dos dados, não diretamente ao tempo da planta simulada.
 
+As capturas das interfaces estão disponíveis em:
+
+- [Dashboard web](images/blynk/)
+- [Dashboard mobile](images/blynk/)
+
 ## 8. Bibliotecas e execução
 
 ### 8.1. Dependências

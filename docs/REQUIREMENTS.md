@@ -1,6 +1,6 @@
 # DryHome — Requisitos do Sistema
 
-**Título:** DryHome - Varal Inteligente Adaptativo com Controle Fuzzy de Secagem e Gerenciamento da Umidade Residencial  
+**Título:** DryHome - Varal Inteligente Adaptativo com Controle Fuzzy de Desumidificação e Gerenciamento da Umidade Residencial  
 **Disciplinas:** C115 — IoT e C213 — Controle Fuzzy  
 
 ## 1. Visão geral
