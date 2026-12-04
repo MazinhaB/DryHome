@@ -64,12 +64,11 @@ As instruções de execução, configuração e integração com o Blynk estão 
 
 ## Materiais acadêmicos
 
-<!-- Adicionar os links após a publicação dos materiais. -->
-
-- Relatório técnico
-- Slides da apresentação
-- Vídeo de apresentação — C115 (IoT)
-- Vídeo de apresentação — C213 (Controle Fuzzy)
+- [Relatório técnico](docs/DryHome.pdf)
+- [Slides da apresentação — C115 (IoT)](docs/DryHome_C115_Apresentacao.pptx)
+- [Slides da apresentação — C213 (Controle Fuzzy)](docs/DryHome_C213_Apresentacao.pptx)
+- [Vídeo de apresentação — C115 (IoT)](https://youtu.be/Y_xUBzwFbtg)
+- [Vídeo de apresentação — C213 (Controle Fuzzy)](https://youtu.be/9Oc1MPGFqpI)
 
 ## Considerações
 
